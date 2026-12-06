@@ -211,14 +211,29 @@ export async function authorize(ctx: HttpContext, request: Request): Promise<Res
 <button type="submit" name="decision" value="deny">Deny</button>
 </form>`;
   return html("Allow access to FreeAgent?", body, 200, {
+    // With no-referrer, browsers send `Origin: null` on the form POST.
+    "Referrer-Policy": "same-origin",
     "Set-Cookie": cookie("fam_csrf", csrf, { maxAge: 600, sameSite: "Strict", secure: ctx.secureCookies, path: "/authorize" }),
   });
 }
 
+/**
+ * Accepts a form POST only from this server's own pages. `Origin` must match,
+ * or, when a referrer policy made the browser send `Origin: null`, the
+ * browser-set `Sec-Fetch-Site` must say same-origin. A request with neither
+ * header (not a browser) falls through to the CSRF cookie check.
+ */
+function sameOriginForm(request: Request, baseUrl: string): boolean {
+  const origin = request.headers.get("origin");
+  const site = request.headers.get("sec-fetch-site");
+  if (site !== null && site !== "same-origin") return false;
+  if (origin === null || origin === baseUrl) return true;
+  return origin === "null" && site === "same-origin";
+}
+
 /** POST /authorize/consent: check CSRF, then send the browser to FreeAgent. */
 export async function consent(ctx: HttpContext, request: Request): Promise<Response> {
-  const origin = request.headers.get("origin");
-  if (origin !== null && origin !== ctx.config.baseUrl) return errorPage("Cross-site form submission refused.", 403);
+  if (!sameOriginForm(request, ctx.config.baseUrl)) return errorPage("Cross-site form submission refused.", 403);
   let form: URLSearchParams;
   try {
     form = new URLSearchParams(await readBody(request, OAUTH_BODY_LIMIT));

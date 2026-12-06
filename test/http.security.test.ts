@@ -273,6 +273,20 @@ describe.skipIf(!hasDatabase)("HTTP security rules", () => {
     expect((await h.handler(form("/authorize/consent", { id, csrf, decision: "approve" }, { Cookie: cookiesFrom(page), Origin: "https://evil.example" }))).status).toBe(403);
   });
 
+  it("consent from the browser's own page passes even when the browser sends Origin: null", async () => {
+    const clientId = await registerClient(h);
+    const page = await h.handler(req(await authorizeUrl({ clientId, verifier: "v".repeat(43) })));
+    expect(page.headers.get("referrer-policy")).toBe("same-origin");
+    const text = await page.text();
+    const id = /name="id" value="([^"]+)"/.exec(text)?.[1] ?? "";
+    const csrf = /name="csrf" value="([^"]+)"/.exec(text)?.[1] ?? "";
+    const cookies = cookiesFrom(page);
+    const crossSite = await h.handler(form("/authorize/consent", { id, csrf, decision: "approve" }, { Cookie: cookies, Origin: "null", "Sec-Fetch-Site": "cross-site" }));
+    expect(crossSite.status).toBe(403);
+    const sameOrigin = await h.handler(form("/authorize/consent", { id, csrf, decision: "approve" }, { Cookie: cookies, Origin: "null", "Sec-Fetch-Site": "same-origin" }));
+    expect(sameOrigin.status).toBe(302);
+  });
+
   it("denying consent returns access_denied to the client", async () => {
     const clientId = await registerClient(h);
     const page = await h.handler(req(await authorizeUrl({ clientId, verifier: "v".repeat(43) })));
