@@ -103,7 +103,7 @@ FreeAgent API knowledge only. Facts recorded now for the final comparison:
 - The FreeAgent callback base comes from the request `Host` header:
   `src/services/oauth-jwt.ts:203-206`.
 - No company allowlist (no match for "ALLOWED" or "allowlist" in `src/` or `api/`).
-- 52 tool files in `src/tools/`; exact tool count to be measured for the table.
+- 33 tool source files (52 with tests) in `src/tools/`, about 170 tools.
 
 ## 2. Architecture
 
