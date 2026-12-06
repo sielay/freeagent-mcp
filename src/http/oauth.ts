@@ -3,6 +3,7 @@ import { sha256, timingSafeEqual, toBase64Url, utf8 } from "../crypto/encoding.j
 import { hashToken, isTokenOfKind, pkceChallenge, randomId, randomToken } from "../crypto/tokens.js";
 import { FreeAgentApiError, FreeAgentClient } from "../freeagent/client.js";
 import { assertAllowedCompany, CompanyNotAllowedError } from "../freeagent/company.js";
+import { endpointsFor } from "../freeagent/endpoints.js";
 import { buildAuthorizeUrl, exchangeCode } from "../freeagent/oauth.js";
 import type { IssuedTokens } from "../store/types.js";
 import {
@@ -214,7 +215,11 @@ export async function authorize(ctx: HttpContext, request: Request): Promise<Res
     // With no-referrer, browsers send `Origin: null` on the form POST.
     "Referrer-Policy": "same-origin",
     "Set-Cookie": cookie("fam_csrf", csrf, { maxAge: 600, sameSite: "Strict", secure: ctx.secureCookies, path: "/authorize" }),
-  });
+  }, [
+    // Approve redirects to FreeAgent; deny redirects to the client.
+    endpointsFor(ctx.config.freeagent.environment).authorizeUrl,
+    redirectUri,
+  ]);
 }
 
 /**

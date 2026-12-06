@@ -54,12 +54,22 @@ const STYLE =
   "code{background:#f2f2f2;padding:0 .25rem}button{font:inherit;padding:.5rem 1rem;margin-right:.5rem}";
 
 /** HTML page with a strict CSP: no scripts, one hashed inline style, no framing. */
-export async function html(title: string, bodyHtml: string, status = 200, headers: Record<string, string> = {}): Promise<Response> {
+export async function html(
+  title: string,
+  bodyHtml: string,
+  status = 200,
+  headers: Record<string, string> = {},
+  /**
+   * Extra origins a form may reach. Browsers apply form-action to every
+   * redirect that follows a submission, not only to the form's action.
+   */
+  formTargets: readonly string[] = [],
+): Promise<Response> {
   const styleHash = toBase64(await sha256(utf8(STYLE)));
   const csp = [
     "default-src 'none'",
     `style-src 'sha256-${styleHash}'`,
-    "form-action 'self'",
+    ["form-action 'self'", ...new Set(formTargets.map((t) => new URL(t).origin))].join(" "),
     "frame-ancestors 'none'",
     "base-uri 'none'",
   ].join("; ");

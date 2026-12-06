@@ -287,6 +287,14 @@ describe.skipIf(!hasDatabase)("HTTP security rules", () => {
     expect(sameOrigin.status).toBe(302);
   });
 
+  it("the consent page's form-action allows exactly the redirects that follow it", async () => {
+    const clientId = await registerClient(h);
+    const page = await h.handler(req(await authorizeUrl({ clientId, verifier: "v".repeat(43) })));
+    const csp = page.headers.get("content-security-policy") ?? "";
+    expect(csp).toContain("form-action 'self' https://api.sandbox.freeagent.com https://claude.ai;");
+    expect(csp).not.toContain("form-action *");
+  });
+
   it("denying consent returns access_denied to the client", async () => {
     const clientId = await registerClient(h);
     const page = await h.handler(req(await authorizeUrl({ clientId, verifier: "v".repeat(43) })));
