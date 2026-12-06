@@ -6,7 +6,9 @@ import { runLogin } from "../local/login.js";
 import { openInBrowser, waitForLoopbackCode } from "../local/loopback.js";
 import { runStdio } from "../local/stdio.js";
 import { createLogger } from "../logging/logger.js";
+import { runMigrations } from "../store/migrate.js";
 import { TokenFile, TokenFileError } from "../store/token-file.js";
+import { loadMigrations, openSql } from "./db.js";
 
 const HELP = `Usage: freeagent-mcp [command]
 
@@ -14,6 +16,7 @@ Commands:
   stdio              Run the MCP server over stdio (default)
   login              Approve access in FreeAgent and save encrypted tokens
   login --discover   Print your FreeAgent company ID, store nothing
+  migrate            Apply database migrations to DATABASE_URL
   help               Show this help
 
 Configuration comes from environment variables. See the README.`;
@@ -68,6 +71,16 @@ async function main(argv: string[]): Promise<number> {
         openUrl: openInBrowser,
         print,
       });
+      return 0;
+    }
+    case "migrate": {
+      const { sql, close } = await openSql(process.env["DATABASE_URL"]);
+      try {
+        const applied = await runMigrations(sql, await loadMigrations());
+        print(applied.length > 0 ? `Applied: ${applied.join(", ")}` : "Database is up to date.");
+      } finally {
+        await close();
+      }
       return 0;
     }
     case "help":

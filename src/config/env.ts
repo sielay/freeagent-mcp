@@ -3,18 +3,14 @@ import { join } from "node:path";
 import { z } from "zod";
 import type { FreeAgentEnvironment } from "../freeagent/endpoints.js";
 import type { LogLevel } from "../logging/logger.js";
+import { ConfigError } from "./errors.js";
+
+export { ConfigError };
 
 /**
- * Fail-closed configuration. Any missing or invalid variable stops start-up
- * with a message that names the variable and never echoes its value.
+ * Fail-closed configuration for stdio. Any missing or invalid variable stops
+ * start-up with a message that names the variable and never echoes its value.
  */
-
-export class ConfigError extends Error {
-  override name = "ConfigError";
-  constructor(readonly problems: string[]) {
-    super(`Invalid configuration, refusing to start:\n${problems.map((p) => `  - ${p}`).join("\n")}`);
-  }
-}
 
 type Env = Record<string, string | undefined>;
 

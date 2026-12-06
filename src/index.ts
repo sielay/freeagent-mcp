@@ -13,3 +13,10 @@ export { assertAllowedCompany, CompanyNotAllowedError, type CompanyIdentity } fr
 export { refreshTokens, exchangeCode, FreeAgentOAuthError, type FreeAgentTokens } from "./freeagent/oauth.js";
 export { KeyRing, KeyRingError, DecryptionError, type EncryptedValue } from "./crypto/keyring.js";
 export { createLogger, redact, type Logger, type LogLevel } from "./logging/logger.js";
+export { createHttpHandler, type HttpHandler, type HttpHandlerOptions } from "./http/handler.js";
+export { loadHttpConfig, CLAUDE_CALLBACK, type HttpConfig } from "./config/http.js";
+export { ConfigError } from "./config/errors.js";
+export { PostgresTokenStore } from "./store/postgres.js";
+export { neonSql, pgSql, type Sql } from "./store/sql.js";
+export { runMigrations, type Migration } from "./store/migrate.js";
+export type * from "./store/types.js";

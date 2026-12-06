@@ -42,36 +42,21 @@ export class KeyRing {
     this.#current = newest;
   }
 
+  /** Checks the env value's format without importing keys. Throws KeyRingError. */
+  static check(value: string | undefined): void {
+    for (const entry of parseEntries(value)) entry.raw.fill(0);
+  }
+
   /** Parses the env value. Error messages never include key material. */
   static async parse(value: string | undefined): Promise<KeyRing> {
-    if (value === undefined || value.trim() === "") {
-      throw new KeyRingError("TOKEN_ENCRYPTION_KEYS is missing");
-    }
     const entries: Entry[] = [];
-    const parts = value.split(",").map((p) => p.trim()).filter((p) => p !== "");
-    for (const [index, part] of parts.entries()) {
-      const match = /^(v(\d{1,6})):(.+)$/.exec(part);
-      if (!match?.[1] || !match[2] || !match[3]) {
-        throw new KeyRingError(
-          `TOKEN_ENCRYPTION_KEYS entry ${index + 1} must look like v1:<base64 of 32 bytes>`,
-        );
-      }
-      const version = match[1];
-      if (entries.some((e) => e.version === version)) {
-        throw new KeyRingError(`TOKEN_ENCRYPTION_KEYS lists version ${version} twice`);
-      }
-      const raw = fromBase64(match[3]);
-      if (raw?.length !== 32) {
-        throw new KeyRingError(
-          `TOKEN_ENCRYPTION_KEYS version ${version} must decode to exactly 32 bytes`,
-        );
-      }
+    for (const { version, number, raw } of parseEntries(value)) {
       const key = await crypto.subtle.importKey("raw", raw, { name: "AES-GCM" }, false, [
         "encrypt",
         "decrypt",
       ]);
       raw.fill(0);
-      entries.push({ version, number: Number(match[2]), key });
+      entries.push({ version, number, key });
     }
     return new KeyRing(entries);
   }
@@ -111,4 +96,31 @@ export class KeyRing {
       throw new DecryptionError("Ciphertext failed authentication");
     }
   }
+}
+
+function parseEntries(value: string | undefined): { version: string; number: number; raw: Uint8Array<ArrayBuffer> }[] {
+  if (value === undefined || value.trim() === "") {
+    throw new KeyRingError("TOKEN_ENCRYPTION_KEYS is missing");
+  }
+  const out: { version: string; number: number; raw: Uint8Array<ArrayBuffer> }[] = [];
+  const parts = value.split(",").map((p) => p.trim()).filter((p) => p !== "");
+  for (const [index, part] of parts.entries()) {
+    const match = /^(v(\d{1,6})):(.+)$/.exec(part);
+    if (!match?.[1] || !match[2] || !match[3]) {
+      throw new KeyRingError(
+        `TOKEN_ENCRYPTION_KEYS entry ${index + 1} must look like v1:<base64 of 32 bytes>`,
+      );
+    }
+    const version = match[1];
+    if (out.some((e) => e.version === version)) {
+      throw new KeyRingError(`TOKEN_ENCRYPTION_KEYS lists version ${version} twice`);
+    }
+    const raw = fromBase64(match[3]);
+    if (raw?.length !== 32) {
+      throw new KeyRingError(`TOKEN_ENCRYPTION_KEYS version ${version} must decode to exactly 32 bytes`);
+    }
+    out.push({ version, number: Number(match[2]), raw });
+  }
+  if (out.length === 0) throw new KeyRingError("TOKEN_ENCRYPTION_KEYS holds no keys");
+  return out;
 }
