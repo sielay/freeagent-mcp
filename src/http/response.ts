@@ -36,6 +36,26 @@ export function redirect(location: string, headers: Record<string, string> = {})
   return new Response(null, { status: 302, headers: { Location: location, ...NO_STORE, ...headers } });
 }
 
+/**
+ * Ends a form submission with a page that moves on by itself. Browsers apply
+ * form-action to every redirect after a submission, and FreeAgent's sign-in
+ * redirects through hosts that cannot be listed in advance (each company has
+ * its own subdomain). A navigation started by this page is not part of the
+ * submission, so form-action can stay 'self'.
+ */
+export async function continuePage(location: string, message: string, cookies: readonly string[] = []): Promise<Response> {
+  const href = escapeHtml(location);
+  const response = await html(
+    message,
+    `<h1>${escapeHtml(message)}</h1><p><a id="continue" href="${href}">Continue</a> if nothing happens.</p>`,
+    200,
+    { "Referrer-Policy": "no-referrer" },
+    `<meta http-equiv="refresh" content="0;url=${href}">`,
+  );
+  for (const value of cookies) response.headers.append("Set-Cookie", value);
+  return response;
+}
+
 export function methodNotAllowed(allow: string): Response {
   return new Response(null, { status: 405, headers: { Allow: allow } });
 }
@@ -59,21 +79,18 @@ export async function html(
   bodyHtml: string,
   status = 200,
   headers: Record<string, string> = {},
-  /**
-   * Extra origins a form may reach. Browsers apply form-action to every
-   * redirect that follows a submission, not only to the form's action.
-   */
-  formTargets: readonly string[] = [],
+  /** Extra trusted markup for <head>, such as a meta refresh. */
+  headHtml = "",
 ): Promise<Response> {
   const styleHash = toBase64(await sha256(utf8(STYLE)));
   const csp = [
     "default-src 'none'",
     `style-src 'sha256-${styleHash}'`,
-    ["form-action 'self'", ...new Set(formTargets.map((t) => new URL(t).origin))].join(" "),
+    "form-action 'self'",
     "frame-ancestors 'none'",
     "base-uri 'none'",
   ].join("; ");
-  const page = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)}</title><style>${STYLE}</style></head><body>${bodyHtml}</body></html>`;
+  const page = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)}</title><style>${STYLE}</style>${headHtml}</head><body>${bodyHtml}</body></html>`;
   return new Response(page, {
     status,
     headers: { "Content-Type": "text/html; charset=utf-8", "Content-Security-Policy": csp, ...NO_STORE, ...headers },

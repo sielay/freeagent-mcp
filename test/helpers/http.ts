@@ -90,6 +90,16 @@ export async function authorizeUrl(p: AuthorizeParams): Promise<string> {
 }
 
 /** Runs consent and the FreeAgent round trip. Returns the redirect back to the client. */
+/** Reads where a continue page sends the browser, from its link. Checks the meta refresh agrees. */
+export async function continueTarget(res: Response): Promise<URL> {
+  const text = await res.text();
+  const unescape = (v: string): string => v.replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">");
+  const link = /<a id="continue" href="([^"]+)"/.exec(text)?.[1];
+  const refresh = /<meta http-equiv="refresh" content="0;url=([^"]+)"/.exec(text)?.[1];
+  if (link === undefined || link !== refresh) throw new Error("continue page has no consistent target");
+  return new URL(unescape(link));
+}
+
 export async function approveAndReturn(h: Harness, authorizePath: string, faCode = "good-code"): Promise<URL> {
   const page = await h.handler(req(authorizePath));
   if (page.status !== 200) throw new Error(`authorize failed: ${page.status} ${page.headers.get("location") ?? ""}`);
@@ -97,8 +107,8 @@ export async function approveAndReturn(h: Harness, authorizePath: string, faCode
   const id = /name="id" value="([^"]+)"/.exec(text)?.[1] ?? "";
   const csrf = /name="csrf" value="([^"]+)"/.exec(text)?.[1] ?? "";
   const consent = await h.handler(form("/authorize/consent", { id, csrf, decision: "approve" }, { Cookie: cookiesFrom(page), Origin: BASE }));
-  if (consent.status !== 302) throw new Error(`consent failed: ${consent.status}`);
-  const toFreeAgent = new URL(consent.headers.get("location") ?? "");
+  if (consent.status !== 200) throw new Error(`consent failed: ${consent.status}`);
+  const toFreeAgent = await continueTarget(consent);
   const state = toFreeAgent.searchParams.get("state") ?? "";
   const callback = await h.handler(req(`/oauth/callback?code=${faCode}&state=${state}`, { headers: { Cookie: cookiesFrom(consent) } }));
   if (callback.status !== 302) throw new Error(`callback failed: ${callback.status}`);

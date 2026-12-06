@@ -3,7 +3,6 @@ import { sha256, timingSafeEqual, toBase64Url, utf8 } from "../crypto/encoding.j
 import { hashToken, isTokenOfKind, pkceChallenge, randomId, randomToken } from "../crypto/tokens.js";
 import { FreeAgentApiError, FreeAgentClient } from "../freeagent/client.js";
 import { assertAllowedCompany, CompanyNotAllowedError } from "../freeagent/company.js";
-import { endpointsFor } from "../freeagent/endpoints.js";
 import { buildAuthorizeUrl, exchangeCode } from "../freeagent/oauth.js";
 import type { IssuedTokens } from "../store/types.js";
 import {
@@ -22,6 +21,7 @@ import {
 import { encryptGrantTokens } from "./grants.js";
 import {
   BodyTooLargeError,
+  continuePage,
   cookie,
   cookieName,
   escapeHtml,
@@ -141,13 +141,17 @@ async function errorPage(message: string, status = 400): Promise<Response> {
   return html("Authorisation failed", `<h1>Authorisation failed</h1><p>${escapeHtml(message)}</p>`, status);
 }
 
-function redirectToClient(ctx: HttpContext, redirectUri: string, params: Record<string, string | null | undefined>, headers: Record<string, string> = {}): Response {
+function clientRedirectUrl(ctx: HttpContext, redirectUri: string, params: Record<string, string | null | undefined>): string {
   const url = new URL(redirectUri);
   for (const [name, value] of Object.entries(params)) {
     if (value !== undefined && value !== null) url.searchParams.set(name, value);
   }
   url.searchParams.set("iss", ctx.config.issuer);
-  return redirect(url.toString(), headers);
+  return url.toString();
+}
+
+function redirectToClient(ctx: HttpContext, redirectUri: string, params: Record<string, string | null | undefined>, headers: Record<string, string> = {}): Response {
+  return redirect(clientRedirectUrl(ctx, redirectUri, params), headers);
 }
 
 function normaliseScope(requested: string | null): string | null {
@@ -215,11 +219,7 @@ export async function authorize(ctx: HttpContext, request: Request): Promise<Res
     // With no-referrer, browsers send `Origin: null` on the form POST.
     "Referrer-Policy": "same-origin",
     "Set-Cookie": cookie("fam_csrf", csrf, { maxAge: 600, sameSite: "Strict", secure: ctx.secureCookies, path: "/authorize" }),
-  }, [
-    // Approve redirects to FreeAgent; deny redirects to the client.
-    endpointsFor(ctx.config.freeagent.environment).authorizeUrl,
-    redirectUri,
-  ]);
+  });
 }
 
 /**
@@ -258,12 +258,14 @@ export async function consent(ctx: HttpContext, request: Request): Promise<Respo
   if (form.get("decision") !== "approve") {
     await ctx.store.takePendingAuthByState(await sha256(state));
     await ctx.store.audit({ event: "consent_denied", ok: false });
-    return redirectToClient(ctx, pending.redirectUri, { error: "access_denied", error_description: "The user denied access", state: pending.clientState }, { "Set-Cookie": clearCsrf });
+    const back = clientRedirectUrl(ctx, pending.redirectUri, { error: "access_denied", error_description: "The user denied access", state: pending.clientState });
+    return continuePage(back, "Access denied", [clearCsrf]);
   }
-  const headers = new Headers({ Location: buildAuthorizeUrl(ctx.config.freeagent.environment, ctx.config.freeagent.clientId, `${ctx.config.baseUrl}/oauth/callback`, state), ...NO_STORE });
-  headers.append("Set-Cookie", clearCsrf);
-  headers.append("Set-Cookie", cookie("fam_state", state, { maxAge: 600, sameSite: "Lax", secure: ctx.secureCookies, path: "/oauth/callback" }));
-  return new Response(null, { status: 302, headers });
+  const toFreeAgent = buildAuthorizeUrl(ctx.config.freeagent.environment, ctx.config.freeagent.clientId, `${ctx.config.baseUrl}/oauth/callback`, state);
+  return continuePage(toFreeAgent, "Continuing to FreeAgent", [
+    clearCsrf,
+    cookie("fam_state", state, { maxAge: 600, sameSite: "Lax", secure: ctx.secureCookies, path: "/oauth/callback" }),
+  ]);
 }
 
 /** GET /oauth/callback: FreeAgent returns here. Check the company, store the grant, issue a code. */

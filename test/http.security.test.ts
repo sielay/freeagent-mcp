@@ -5,6 +5,7 @@ import { randomId, randomToken } from "../src/crypto/tokens.js";
 import { createHttpHandler } from "../src/http/handler.js";
 import { createTestDb, hasDatabase, type TestDb } from "./helpers/db.js";
 import {
+  continueTarget,
   approveAndReturn,
   authorizeUrl,
   BASE,
@@ -284,15 +285,25 @@ describe.skipIf(!hasDatabase)("HTTP security rules", () => {
     const crossSite = await h.handler(form("/authorize/consent", { id, csrf, decision: "approve" }, { Cookie: cookies, Origin: "null", "Sec-Fetch-Site": "cross-site" }));
     expect(crossSite.status).toBe(403);
     const sameOrigin = await h.handler(form("/authorize/consent", { id, csrf, decision: "approve" }, { Cookie: cookies, Origin: "null", "Sec-Fetch-Site": "same-origin" }));
-    expect(sameOrigin.status).toBe(302);
+    expect(sameOrigin.status).toBe(200);
+    expect((await continueTarget(sameOrigin)).origin).toBe("https://api.sandbox.freeagent.com");
   });
 
-  it("the consent page's form-action allows exactly the redirects that follow it", async () => {
+  it("consent ends with a page, not a redirect, so form-action stays 'self' through FreeAgent's own redirects", async () => {
     const clientId = await registerClient(h);
     const page = await h.handler(req(await authorizeUrl({ clientId, verifier: "v".repeat(43) })));
-    const csp = page.headers.get("content-security-policy") ?? "";
-    expect(csp).toContain("form-action 'self' https://api.sandbox.freeagent.com https://claude.ai;");
-    expect(csp).not.toContain("form-action *");
+    expect(page.headers.get("content-security-policy")).toContain("form-action 'self';");
+    const text = await page.text();
+    const id = /name="id" value="([^"]+)"/.exec(text)?.[1] ?? "";
+    const csrf = /name="csrf" value="([^"]+)"/.exec(text)?.[1] ?? "";
+    const res = await h.handler(form("/authorize/consent", { id, csrf, decision: "approve" }, { Cookie: cookiesFrom(page), Origin: BASE }));
+    expect(res.status).toBe(200);
+    expect(res.headers.get("location")).toBeNull();
+    expect(res.headers.get("content-security-policy")).toContain("form-action 'self';");
+    expect(res.headers.get("referrer-policy")).toBe("no-referrer");
+    expect(res.headers.getSetCookie().some((c) => c.startsWith("__Host-fam_state="))).toBe(true);
+    const target = await continueTarget(res);
+    expect(`${target.origin}${target.pathname}`).toBe("https://api.sandbox.freeagent.com/v2/approve_app");
   });
 
   it("denying consent returns access_denied to the client", async () => {
@@ -302,7 +313,7 @@ describe.skipIf(!hasDatabase)("HTTP security rules", () => {
     const id = /name="id" value="([^"]+)"/.exec(text)?.[1] ?? "";
     const csrf = /name="csrf" value="([^"]+)"/.exec(text)?.[1] ?? "";
     const res = await h.handler(form("/authorize/consent", { id, csrf, decision: "deny" }, { Cookie: cookiesFrom(page) }));
-    expect(new URL(res.headers.get("location") ?? "").searchParams.get("error")).toBe("access_denied");
+    expect((await continueTarget(res)).searchParams.get("error")).toBe("access_denied");
   });
 
   it("the FreeAgent callback must return to the browser that started it", async () => {
