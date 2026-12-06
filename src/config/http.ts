@@ -23,6 +23,8 @@ export interface HttpConfig {
   };
   encryptionKeys: string;
   databaseUrl: string | undefined;
+  /** PEM bundle that verifies the database's TLS certificate. */
+  databaseCaCert: string | undefined;
   allowedRedirectUris: string[];
   allowedOrigins: string[];
   enableWriteTools: boolean;
@@ -62,6 +64,7 @@ const schema = z
       .regex(/^\d{1,20}$/, "must be the numeric FreeAgent company ID"),
     TOKEN_ENCRYPTION_KEYS: z.string({ error: "is required" }).min(1, "is required"),
     DATABASE_URL: z.string().optional(),
+    DATABASE_CA_CERT: z.string().optional(),
     ALLOWED_REDIRECT_URIS: z.string().optional(),
     ALLOWED_ORIGINS: z.string().optional(),
     ENABLE_WRITE_TOOLS: boolFlag,
@@ -116,6 +119,10 @@ export function loadHttpConfig(env: Env, options: { requireDatabase: boolean }):
       problems.push("DATABASE_URL must set sslmode=require (or verify-full) for a remote database");
     }
   }
+  const caCert = normalisePem(e.DATABASE_CA_CERT);
+  if (e.DATABASE_CA_CERT !== undefined && caCert === undefined) {
+    problems.push("DATABASE_CA_CERT must be a PEM certificate");
+  }
 
   const redirects = e.ALLOWED_REDIRECT_URIS === undefined ? [CLAUDE_CALLBACK] : list(e.ALLOWED_REDIRECT_URIS);
   if (redirects.length === 0) problems.push("ALLOWED_REDIRECT_URIS must list at least one URI");
@@ -150,6 +157,7 @@ export function loadHttpConfig(env: Env, options: { requireDatabase: boolean }):
     },
     encryptionKeys: e.TOKEN_ENCRYPTION_KEYS,
     databaseUrl: e.DATABASE_URL,
+    databaseCaCert: caCert,
     allowedRedirectUris: redirects,
     allowedOrigins: [...new Set([baseUrl, ...origins])],
     enableWriteTools: e.ENABLE_WRITE_TOOLS,
@@ -160,4 +168,11 @@ export function loadHttpConfig(env: Env, options: { requireDatabase: boolean }):
     maxClients: e.MAX_CLIENTS,
     logLevel: e.LOG_LEVEL,
   };
+}
+
+/** Accepts a PEM with real or escaped (`\\n`) line breaks, as dashboards often store it. */
+export function normalisePem(value: string | undefined): string | undefined {
+  if (value === undefined || value.trim() === "") return undefined;
+  const pem = value.replace(/\\n/g, "\n").trim();
+  return /^-----BEGIN CERTIFICATE-----\n[\s\S]+\n-----END CERTIFICATE-----$/.test(pem) ? `${pem}\n` : undefined;
 }

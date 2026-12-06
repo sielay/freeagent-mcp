@@ -196,7 +196,8 @@ refuses to start and names the variable without printing its value.
 | `FREEAGENT_REFRESH_TOKEN` | local | none | Use this token instead of the token file. |
 | `FREEAGENT_ACCESS_TOKEN` | local | none | Optional, with `FREEAGENT_REFRESH_TOKEN`. |
 | `PUBLIC_BASE_URL` | remote | required | `https://` custom domain, no trailing slash. |
-| `DATABASE_URL` | remote | required | Postgres. A remote host needs `sslmode=require` or `verify-full`. |
+| `DATABASE_URL` | remote | required | Postgres. Neon hosts use Neon's HTTP driver; any other host needs the `pg` package. A remote host needs `sslmode=require` or `verify-full`. |
+| `DATABASE_CA_CERT` | remote | none | PEM of the database's root CA, for `sslmode=verify-full` when Node does not trust it (Supabase). |
 | `CRON_SECRET` | remote | required on Vercel | At least 32 characters. |
 | `ALLOWED_REDIRECT_URIS` | remote | `https://claude.ai/api/mcp/auth_callback` | Comma-separated. Clients may register only these. |
 | `ALLOWED_ORIGINS` | remote | `https://claude.ai,https://claude.com` | Browser origins allowed to call `/mcp`. |

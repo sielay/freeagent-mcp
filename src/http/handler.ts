@@ -5,6 +5,7 @@ import { timingSafeEqual, utf8 } from "../crypto/encoding.js";
 import { KeyRing } from "../crypto/keyring.js";
 import { createLogger, type Logger } from "../logging/logger.js";
 import { PostgresTokenStore } from "../store/postgres.js";
+import { lazyPgSql } from "../store/pg.js";
 import { neonSql } from "../store/sql.js";
 import type { TokenStore } from "../store/types.js";
 import type { HttpContext } from "./context.js";
@@ -15,7 +16,10 @@ import { json, methodNotAllowed, withSecurityHeaders } from "./response.js";
 export interface HttpHandlerOptions {
   /** Environment variables. Defaults to `process.env` where it exists. */
   env?: Record<string, string | undefined>;
-  /** Storage. Defaults to Postgres over the Neon HTTP driver using DATABASE_URL. */
+  /**
+   * Storage. Defaults to Postgres at DATABASE_URL: the Neon HTTP driver for
+   * Neon hosts, otherwise the optional `pg` package over TCP.
+   */
   store?: TokenStore;
   /** Overrides `fetch` for FreeAgent calls, for tests. */
   fetch?: typeof fetch;
@@ -41,7 +45,11 @@ export function createHttpHandler(options: HttpHandlerOptions = {}): HttpHandler
     options.store ??
     (() => {
       if (!config.databaseUrl) throw new ConfigError(["DATABASE_URL is required"]);
-      return new PostgresTokenStore(neonSql(neon(config.databaseUrl)));
+      const host = new URL(config.databaseUrl).hostname;
+      const sql = host.endsWith(".neon.tech")
+        ? neonSql(neon(config.databaseUrl))
+        : lazyPgSql(config.databaseUrl, { ca: config.databaseCaCert });
+      return new PostgresTokenStore(sql);
     })();
   let keyRing: Promise<KeyRing> | undefined;
   const ctx: HttpContext = {
