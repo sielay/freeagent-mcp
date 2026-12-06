@@ -159,7 +159,7 @@ export class PostgresTokenStore implements TokenStore {
     const rows = await this.sql.query(
       `UPDATE freeagent_grants
          SET key_version = $3, access_iv = $4, access_ct = $5, refresh_iv = $6, refresh_ct = $7, updated_at = clock_timestamp()
-       WHERE id = $1 AND updated_at = $2 AND (refresh_lease_until IS NULL OR refresh_lease_until < now())
+       WHERE id = $1 AND date_trunc('milliseconds', updated_at) = $2 AND (refresh_lease_until IS NULL OR refresh_lease_until < now())
        RETURNING id`,
       [id, expectedUpdatedAt, n.keyVersion, n.accessIv, n.accessCt, n.refreshIv, n.refreshCt],
     );

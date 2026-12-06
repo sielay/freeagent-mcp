@@ -1,11 +1,11 @@
 {
   "name": "@sielay/freeagent-mcp",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Read-only FreeAgent MCP server with an OAuth 2.1 authorization server, encrypted token storage, and a stdio mode.",
   "license": "MIT",
   "type": "module",
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "bin": {
     "freeagent-mcp": "dist/bin/cli.js"
@@ -28,7 +28,9 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint .",
     "test": "vitest run",
-    "check": "npm run typecheck && npm run lint && npm test && npm run build"
+    "check": "npm run typecheck && npm run lint && npm test && npm run build",
+    "smoke": "node scripts/smoke-vercel.mjs",
+    "prepublishOnly": "npm run check"
   },
   "keywords": [
     "mcp",
@@ -50,5 +52,17 @@
     "typescript": "6.0.3",
     "typescript-eslint": "8.74.0",
     "vitest": "5.1.2"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sielay/freeagent-mcp.git"
+  },
+  "homepage": "https://github.com/sielay/freeagent-mcp#readme",
+  "bugs": {
+    "url": "https://github.com/sielay/freeagent-mcp/issues"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
   }
 }

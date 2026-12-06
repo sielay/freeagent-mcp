@@ -152,7 +152,7 @@ Runtime dependencies, three only: `@modelcontextprotocol/sdk`, `zod`,
   stateless mode, one server instance per request.
 - The OAuth endpoints are written by hand. The SDK's auth router depends on
   Express, which breaks the "no framework" rule and the Cloudflare target.
-- All crypto uses WebCrypto, so the same code runs on Node 20+, Vercel,
+- All crypto uses WebCrypto, so the same code runs on Node 22+, Vercel,
   and Cloudflare Workers.
 
 ### `TokenStore` interface (kept small)

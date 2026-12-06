@@ -28,7 +28,7 @@ export interface FreeAgentServerOptions {
   tools?: readonly ToolDefinition[];
 }
 
-export const PACKAGE_VERSION = "0.0.0";
+export const PACKAGE_VERSION = "0.1.0";
 
 /** Selects the tools a server exposes under the given flags. */
 export function selectTools(
