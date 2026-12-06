@@ -80,6 +80,18 @@ const BALANCE_SECTIONS: [key: string, label: string][] = [
   ["owners_equity", "owners' equity"],
 ];
 
+/**
+ * States a balance-sheet total in plain words. FreeAgent reports totals
+ * debit-positive, so equity-side figures flip sign: a debit equity total
+ * is a deficit.
+ */
+function describeBalance(value: unknown, creditSide: boolean, positive: string, negative: string): string {
+  const parsed = parseDecimal(value);
+  if (parsed === null) return `${positive} unknown`;
+  const natural = creditSide ? -parsed : parsed;
+  return natural < 0n ? `${negative} ${formatDecimal(-natural)}` : `${positive} ${formatDecimal(natural)}`;
+}
+
 export const getBalanceSheet = readTool({
   name: "get_balance_sheet",
   title: "Balance sheet",
@@ -91,11 +103,12 @@ export const getBalanceSheet = readTool({
     for (const [key, label] of BALANCE_SECTIONS) {
       for (const a of arrayField(bs, key, "accounts")) rows.push([label, field(a, "nominal_code"), field(a, "name"), field(a, "total_debit_value")]);
     }
+    const currency = cell(field(bs, "currency"));
     return output([
-      `Balance sheet as at ${cell(field(bs, "as_at_date") ?? args.as_at)} (${cell(field(bs, "currency"))}): total assets ${cell(field(bs, "total_assets"))}, net current assets ${cell(field(bs, "net_current_assets"))}, owners' equity ${cell(field(bs, "total_owners_equity"))}.`,
+      `Balance sheet as at ${cell(field(bs, "as_at_date") ?? args.as_at)} (${currency}): ${describeBalance(field(bs, "total_assets"), false, "net assets", "net liabilities")}, ${describeBalance(field(bs, "net_current_assets"), false, "net current assets", "net current liabilities")}, ${describeBalance(field(bs, "total_owners_equity"), true, "equity", "equity deficit")}.`,
       `Capital assets net book value: ${cell(field(bs, "capital_assets", "net_book_value"))}`,
-      `Retained profit: ${cell(field(bs, "owners_equity", "retained_profit"))}`,
-      "Values are debit-positive: credits (liabilities, equity) show as negative.",
+      `Retained earnings: ${describeBalance(field(bs, "owners_equity", "retained_profit"), true, "retained profit", "accumulated losses")}`,
+      "The summary above uses plain signs. In the account rows below, values are debit-positive: credits (liabilities, equity) show as negative.",
       rows.length > 0 ? table(["section", "code", "account", "value"], rows) : undefined,
     ]);
   },

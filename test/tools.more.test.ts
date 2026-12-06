@@ -195,8 +195,34 @@ describe("accounting reports", () => {
     );
     const { text } = await call(fa, "get_balance_sheet", { as_at: "2026-10-31" });
     expect(lastQuery(fa, "/v2/accounting/balance_sheet")?.get("as_at_date")).toBe("2026-10-31");
-    expect(text.split("\n")[0]).toBe("Balance sheet as at 2026-10-31 (GBP): total assets 8500, net current assets 7500, owners' equity -8500.");
+    expect(text.split("\n")[0]).toBe("Balance sheet as at 2026-10-31 (GBP): net assets 8500.00, net current assets 7500.00, equity 8500.00.");
+    expect(text).toContain("Retained earnings: retained profit 8500.00");
     expect(text).toContain("current liabilities | 817 | VAT | -1500");
+  });
+
+  it("get_balance_sheet states a deficit in plain words, as FreeAgent's debit-positive totals mean", async () => {
+    const fa = mockFreeAgent();
+    // Shape seen from a real company with accumulated losses.
+    fa.on("GET", "/v2/accounting/balance_sheet", () =>
+      json({
+        balance_sheet: {
+          as_at_date: "2026-12-06",
+          currency: "GBP",
+          capital_assets: { accounts: [], net_book_value: "0" },
+          current_assets: { accounts: [{ name: "VAT", nominal_code: "817", total_debit_value: "16" }] },
+          owners_equity: { accounts: [], retained_profit: "7058" },
+          net_current_assets: "-7058",
+          total_assets: "-7058",
+          total_owners_equity: "7058",
+        },
+      }),
+    );
+    const { text } = await call(fa, "get_balance_sheet", {});
+    expect(text.split("\n")[0]).toBe(
+      "Balance sheet as at 2026-12-06 (GBP): net liabilities 7058.00, net current liabilities 7058.00, equity deficit 7058.00.",
+    );
+    expect(text).toContain("Retained earnings: accumulated losses 7058.00");
+    expect(text).not.toMatch(/owners' equity 7058/);
   });
 
   it("get_trial_balance hides zero rows and tolerates FreeAgent's key variants", async () => {
