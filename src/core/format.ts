@@ -66,3 +66,54 @@ export function plural(count: number, singular: string, pluralForm = `${singular
 export function output(parts: (string | undefined)[]): string {
   return parts.filter((p): p is string => p !== undefined && p !== "").join("\n");
 }
+
+/** Sums a money field per currency. Never adds amounts in different currencies. */
+export function totalsByCurrency<T>(items: T[], value: (item: T) => unknown, currency: (item: T) => unknown): string {
+  const sums = new Map<string, bigint>();
+  for (const item of items) {
+    const amount = parseDecimal(value(item));
+    if (amount === null) continue;
+    const code = typeof currency(item) === "string" ? (currency(item) as string) : "?";
+    sums.set(code, (sums.get(code) ?? 0n) + amount);
+  }
+  if (sums.size === 0) return "0.00";
+  return [...sums.entries()].map(([code, sum]) => `${code} ${formatDecimal(sum)}`).join(", ");
+}
+
+/** Reads a nested field from an unknown FreeAgent object. */
+export function field(object: unknown, ...path: string[]): unknown {
+  let current: unknown = object;
+  for (const key of path) {
+    if (current === null || typeof current !== "object") return undefined;
+    current = (current as Record<string, unknown>)[key];
+  }
+  return current;
+}
+
+/** Reads an array field, or an empty array. */
+export function arrayField(object: unknown, ...path: string[]): unknown[] {
+  const value = field(object, ...path);
+  return Array.isArray(value) ? value : [];
+}
+
+/** `key: value` lines for the fields that are present. */
+export function details(object: unknown, fields: [key: string, label: string][]): string[] {
+  return fields
+    .filter(([key]) => {
+      const v = field(object, key);
+      return v !== undefined && v !== null && v !== "";
+    })
+    .map(([key, label]) => `${label}: ${cell(field(object, key), 200)}`);
+}
+
+export function contactName(contact: unknown): string | undefined {
+  const org = field(contact, "organisation_name");
+  if (typeof org === "string" && org.trim() !== "") return org;
+  const name = [field(contact, "first_name"), field(contact, "last_name")].filter((p) => typeof p === "string" && p !== "").join(" ");
+  return name === "" ? undefined : name;
+}
+
+export function moreLine(nextCursor: string | undefined, scanCapped = false): string | undefined {
+  if (!nextCursor) return undefined;
+  return scanCapped ? `Scanned 10 pages without filling the limit. next_cursor: ${nextCursor}` : `next_cursor: ${nextCursor}`;
+}

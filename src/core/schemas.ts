@@ -31,3 +31,16 @@ export const cursor = z
 export function fromBeforeTo(value: { from?: string | undefined; to?: string | undefined }): boolean {
   return value.from === undefined || value.to === undefined || value.from <= value.to;
 }
+
+/** At most one year, as FreeAgent requires for profit and loss. */
+export function withinOneYear(value: { from?: string | undefined; to?: string | undefined }): boolean {
+  if (value.from === undefined || value.to === undefined) return true;
+  const from = new Date(`${value.from}T00:00:00Z`);
+  const limit = new Date(Date.UTC(from.getUTCFullYear() + 1, from.getUTCMonth(), from.getUTCDate()));
+  return new Date(`${value.to}T00:00:00Z`) < limit;
+}
+
+export const dateRange = {
+  from: isoDate.optional().describe("First date, YYYY-MM-DD."),
+  to: isoDate.optional().describe("Last date, YYYY-MM-DD."),
+};

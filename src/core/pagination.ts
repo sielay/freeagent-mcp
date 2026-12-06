@@ -37,6 +37,17 @@ export interface Collected<T> {
   items: T[];
   nextCursor: string | undefined;
   totalCount: number | undefined;
+  /** True when the scan stopped at `maxPages` with rows left to check. */
+  scanCapped: boolean;
+}
+
+export interface CollectOptions<T> {
+  /** Local filter for what FreeAgent cannot filter. Raw positions still drive the cursor. */
+  keep?: (item: T) => boolean;
+  /** Most FreeAgent pages to read in one call. */
+  maxPages?: number;
+  /** Local filter values, so a cursor cannot be reused with different local filters. */
+  localFilters?: Query;
 }
 
 /**
@@ -50,8 +61,9 @@ export async function collect<T>(
   query: Query,
   limit: number,
   cursor: string | undefined,
+  options: CollectOptions<T> = {},
 ): Promise<Collected<T>> {
-  const hash = await filterHash(path, query);
+  const hash = await filterHash(path, { ...query, ...Object.fromEntries(Object.entries(options.localFilters ?? {}).map(([k, v]) => [`local:${k}`, v])) });
   let page = 1;
   let offset = 0;
   if (cursor !== undefined) {
@@ -62,24 +74,32 @@ export async function collect<T>(
     page = decoded.p;
     offset = decoded.o;
   }
+  const keep = options.keep ?? (() => true);
+  const maxPages = options.maxPages ?? Math.ceil(limit / MAX_PER_PAGE) + 1;
   const items: T[] = [];
   let totalCount: number | undefined;
-  const maxPages = Math.ceil(limit / MAX_PER_PAGE) + 1;
   for (let fetched = 0; fetched < maxPages; fetched++) {
     const result = await client.getPage<T>(path, key, query, page, MAX_PER_PAGE);
     totalCount = result.totalCount ?? totalCount;
-    const available = result.items.slice(offset);
-    const take = Math.min(available.length, limit - items.length);
-    items.push(...available.slice(0, take));
-    if (take < available.length) {
-      return { items, nextCursor: encodeCursor(page, offset + take, hash), totalCount };
+    for (let i = offset; i < result.items.length; i++) {
+      const item = result.items[i] as T;
+      if (keep(item)) items.push(item);
+      if (items.length >= limit) {
+        const nextOffset = i + 1;
+        if (nextOffset < result.items.length) {
+          return { items, nextCursor: encodeCursor(page, nextOffset, hash), totalCount, scanCapped: false };
+        }
+        return {
+          items,
+          nextCursor: result.hasMore ? encodeCursor(page + 1, 0, hash) : undefined,
+          totalCount,
+          scanCapped: false,
+        };
+      }
     }
-    if (!result.hasMore) return { items, nextCursor: undefined, totalCount };
+    if (!result.hasMore) return { items, nextCursor: undefined, totalCount, scanCapped: false };
     page += 1;
     offset = 0;
-    if (items.length >= limit) {
-      return { items, nextCursor: encodeCursor(page, 0, hash), totalCount };
-    }
   }
-  return { items, nextCursor: encodeCursor(page, 0, hash), totalCount };
+  return { items, nextCursor: encodeCursor(page, 0, hash), totalCount, scanCapped: true };
 }
