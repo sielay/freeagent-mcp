@@ -46,4 +46,9 @@ jobs:
       - run: npm run smoke
       - name: Check the tag matches package.json
         run: test "v$(node -p 'require("./package.json").version')" = "${GITHUB_REF_NAME}"
+      # Trusted publishing (OIDC) once it is set up on npmjs.com. The token
+      # covers the first release, which must exist before trusted
+      # publishing can be enabled. Delete the NPM_TOKEN secret afterwards.
       - run: npm publish --provenance --access public
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
