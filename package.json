@@ -57,7 +57,7 @@
     "type": "git",
     "url": "git+https://github.com/sielay/freeagent-mcp.git"
   },
-  "homepage": "https://github.com/sielay/freeagent-mcp#readme",
+  "homepage": "https://sielay.github.io/freeagent-mcp/",
   "bugs": {
     "url": "https://github.com/sielay/freeagent-mcp/issues"
   },

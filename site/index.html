@@ -1,0 +1,432 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>freeagent-mcp: let Claude read your FreeAgent books</title>
+<meta name="description" content="An open-source MCP server that gives Claude read-only access to one company's FreeAgent books. Runs on your computer or as a claude.ai connector on Vercel.">
+<meta property="og:title" content="freeagent-mcp">
+<meta property="og:description" content="Let Claude read your FreeAgent books. Read-only, locked to one company, with its own OAuth 2.1 and encrypted token storage.">
+<meta property="og:type" content="website">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23123b3a'/%3E%3Cpath d='M9 22V10h10M9 16h7' stroke='%23f4efe4' stroke-width='3' fill='none' stroke-linecap='round'/%3E%3Ccircle cx='23' cy='21' r='2.5' fill='%23e0a43a'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --paper: #f7f4ec;
+    --card: #fffdf8;
+    --ink: #17211f;
+    --muted: #5a6662;
+    --line: #e2dccd;
+    --accent: #145c56;
+    --accent-ink: #0d3f3b;
+    --gold: #c98a1b;
+    --code-bg: #10201e;
+    --code-ink: #e8efe9;
+    --radius: 14px;
+    --max: 68rem;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --paper: #0f1716;
+      --card: #16201f;
+      --ink: #e9eee9;
+      --muted: #a2b0ab;
+      --line: #263331;
+      --accent: #5cc0b3;
+      --accent-ink: #8fd8ce;
+      --gold: #e6b04f;
+      --code-bg: #0a1110;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font: 17px/1.6 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+  a { color: var(--accent); text-underline-offset: 3px; }
+  a:hover { color: var(--accent-ink); }
+  code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .9em; }
+  :not(pre) > code { background: color-mix(in srgb, var(--accent) 10%, transparent); padding: .1em .35em; border-radius: 5px; }
+  .wrap { max-width: var(--max); margin: 0 auto; padding: 0 1.25rem; }
+  /* Grid children may shrink below their content, so long code scrolls instead of widening the page. */
+  .grid > *, .hero .wrap > *, .step > * { min-width: 0; }
+  .skip { position: absolute; left: -999px; }
+  .skip:focus { left: 1rem; top: 1rem; background: var(--card); padding: .5rem 1rem; z-index: 10; }
+
+  /* Header */
+  header.top { border-bottom: 1px solid var(--line); }
+  header.top .wrap { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding-top: .9rem; padding-bottom: .9rem; }
+  .brand { display: flex; align-items: center; gap: .6rem; font-weight: 700; color: var(--ink); text-decoration: none; letter-spacing: -.01em; }
+  .brand svg { width: 28px; height: 28px; }
+  nav.top a { color: var(--muted); text-decoration: none; margin-left: 1.25rem; font-size: .95rem; }
+  nav.top a:hover { color: var(--ink); }
+
+  /* Hero */
+  .hero { padding: 4.5rem 0 3.5rem; }
+  .hero .wrap { display: grid; grid-template-columns: 1.1fr .9fr; gap: 3rem; align-items: center; }
+  .eyebrow { display: inline-flex; gap: .5rem; flex-wrap: wrap; margin-bottom: 1.1rem; }
+  .pill { font-size: .8rem; font-weight: 600; letter-spacing: .02em; padding: .25rem .65rem; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--muted); }
+  .pill.ok { color: var(--accent-ink); border-color: color-mix(in srgb, var(--accent) 35%, var(--line)); }
+  h1 { font-size: clamp(2.2rem, 4.6vw, 3.4rem); line-height: 1.08; letter-spacing: -.025em; margin: 0 0 1.1rem; }
+  h1 em { font-style: normal; color: var(--accent); }
+  .lede { font-size: 1.15rem; color: var(--muted); max-width: 34rem; margin: 0 0 1.8rem; }
+  .actions { display: flex; flex-wrap: wrap; gap: .75rem; }
+  .btn { display: inline-flex; align-items: center; gap: .5rem; padding: .7rem 1.1rem; border-radius: 10px; font-weight: 600; text-decoration: none; border: 1px solid var(--line); background: var(--card); color: var(--ink); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  @media (prefers-color-scheme: dark) { .btn.primary { color: #08201d; } }
+  .btn:hover { filter: brightness(1.05); color: inherit; }
+  .btn.primary:hover { color: #fff; }
+
+  /* Chat mock */
+  .chat { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 1.2rem; box-shadow: 0 18px 40px -24px rgba(16, 40, 38, .35); }
+  .msg { padding: .75rem .95rem; border-radius: 12px; margin-bottom: .75rem; font-size: .95rem; }
+  .msg.you { background: color-mix(in srgb, var(--accent) 12%, transparent); margin-left: 2.5rem; }
+  .msg.claude { border: 1px solid var(--line); }
+  .tool { font: 600 .75rem/1 ui-monospace, Menlo, monospace; color: var(--muted); display: inline-block; margin-bottom: .45rem; }
+  .tool::before { content: "⚙ "; }
+  .figures { display: grid; grid-template-columns: auto 1fr; gap: .15rem 1rem; margin: .4rem 0 0; font-variant-numeric: tabular-nums; }
+  .figures dt { color: var(--muted); }
+  .figures dd { margin: 0; text-align: right; font-weight: 600; }
+  .note { font-size: .8rem; color: var(--muted); margin: .6rem 0 0; }
+
+  /* Sections */
+  section { padding: 3.5rem 0; border-top: 1px solid var(--line); }
+  h2 { font-size: 1.85rem; letter-spacing: -.02em; margin: 0 0 .5rem; }
+  .sub { color: var(--muted); margin: 0 0 2rem; max-width: 42rem; }
+  .grid { display: grid; gap: 1.1rem; }
+  .g2 { grid-template-columns: repeat(2, 1fr); }
+  .g3 { grid-template-columns: repeat(3, 1fr); }
+  .g4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 1.35rem 1.4rem; }
+  .card h3 { margin: 0 0 .35rem; font-size: 1.1rem; }
+  .card p { margin: 0 0 .8rem; color: var(--muted); }
+  .card p:last-child { margin-bottom: 0; }
+  .tag { font: 600 .72rem/1 ui-monospace, Menlo, monospace; text-transform: uppercase; letter-spacing: .06em; color: var(--gold); margin-bottom: .6rem; display: block; }
+  ul.tools { list-style: none; padding: 0; margin: .5rem 0 0; }
+  ul.tools li { padding: .3rem 0; border-top: 1px dashed var(--line); font-size: .92rem; }
+  ul.tools li:first-child { border-top: 0; }
+  ul.tools code { background: none; padding: 0; color: var(--ink); overflow-wrap: anywhere; }
+  ul.tools span { display: block; color: var(--muted); font-size: .85rem; }
+  .check { padding-left: 0; list-style: none; margin: 0; }
+  .check li { position: relative; padding-left: 1.6rem; margin: .45rem 0; color: var(--muted); }
+  .check li::before { content: ""; position: absolute; left: 0; top: .5em; width: .8rem; height: .45rem; border-left: 2px solid var(--accent); border-bottom: 2px solid var(--accent); transform: rotate(-45deg); }
+  .check li strong { color: var(--ink); font-weight: 600; }
+
+  /* Code blocks */
+  .steps { counter-reset: step; display: grid; gap: 1.2rem; }
+  .step { display: grid; grid-template-columns: 2.2rem 1fr; gap: 1rem; align-items: start; }
+  .step::before { counter-increment: step; content: counter(step); width: 2.2rem; height: 2.2rem; border-radius: 50%; display: grid; place-items: center; font-weight: 700; background: var(--accent); color: #fff; }
+  @media (prefers-color-scheme: dark) { .step::before { color: #08201d; } }
+  .step h3 { margin: .2rem 0 .4rem; font-size: 1.05rem; }
+  .step p { margin: 0 0 .6rem; color: var(--muted); }
+  .code { position: relative; }
+  pre { margin: 0; background: var(--code-bg); color: var(--code-ink); padding: 1rem 4.8rem 1rem 1.1rem; border-radius: 10px; overflow-x: auto; line-height: 1.55; }
+  .copy { position: absolute; top: .5rem; right: .5rem; font: 600 .75rem/1 system-ui, sans-serif; padding: .4rem .6rem; border-radius: 6px; border: 1px solid #2c4542; background: #18302d; color: #cfe2dc; cursor: pointer; }
+  .copy:hover { background: #20403c; }
+  .tabs { display: flex; gap: .4rem; margin-bottom: 1.2rem; flex-wrap: wrap; }
+  .tabs button { font: inherit; font-weight: 600; font-size: .95rem; padding: .5rem 1rem; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--muted); cursor: pointer; }
+  .tabs button[aria-selected="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+  [role="tabpanel"][hidden] { display: none; }
+
+  table { width: 100%; border-collapse: collapse; font-size: .95rem; }
+  th, td { text-align: left; padding: .7rem .8rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-size: .8rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); font-weight: 600; }
+  td:first-child { color: var(--muted); }
+  .table-card { padding: .4rem .6rem; overflow-x: auto; }
+
+  footer { border-top: 1px solid var(--line); padding: 2rem 0 3rem; color: var(--muted); font-size: .9rem; }
+  footer .wrap { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+
+  @media (max-width: 900px) {
+    .hero .wrap, .g2, .g3, .g4 { grid-template-columns: minmax(0, 1fr); }
+    .g4.tools-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    nav.top { display: none; }
+    .hero { padding-top: 3rem; }
+  }
+  @media (max-width: 560px) { .g4.tools-grid { grid-template-columns: minmax(0, 1fr); } .chat .msg.you { margin-left: 1rem; } }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="#">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#123b3a"/><path d="M9 22V10h10M9 16h7" stroke="#f4efe4" stroke-width="3" fill="none" stroke-linecap="round"/><circle cx="23" cy="21" r="2.5" fill="#e0a43a"/></svg>
+      freeagent-mcp
+    </a>
+    <nav class="top" aria-label="Sections">
+      <a href="#run">Run it</a>
+      <a href="#tools">Tools</a>
+      <a href="#security">Security</a>
+      <a href="#start">Quick start</a>
+      <a href="https://github.com/sielay/freeagent-mcp">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+  <div class="hero">
+    <div class="wrap">
+      <div>
+        <div class="eyebrow">
+          <span class="pill ok">Read-only</span>
+          <span class="pill ok">One company per install</span>
+          <span class="pill">MIT licence</span>
+        </div>
+        <h1>Let Claude read your <em>FreeAgent</em> books. Nothing else.</h1>
+        <p class="lede">An open-source <a href="https://modelcontextprotocol.io">Model Context Protocol</a> server for FreeAgent. Ask about cash, invoices, VAT, and the profit and loss in plain English. Run it on your own computer, or as a claude.ai connector on Vercel.</p>
+        <div class="actions">
+          <a class="btn primary" href="#start">Get started</a>
+          <a class="btn" href="https://www.npmjs.com/package/@sielay/freeagent-mcp">npm package</a>
+          <a class="btn" href="https://github.com/sielay/freeagent-mcp">Source on GitHub</a>
+        </div>
+      </div>
+
+      <div class="chat" aria-label="Example conversation">
+        <div class="msg you">How are we doing on VAT this quarter?</div>
+        <div class="msg claude">
+          <span class="tool">list_vat_returns · get_vat_return</span>
+          <div>The return to 30 June is not filed yet. Filing and payment are due on 7 August.</div>
+          <dl class="figures">
+            <dt>Box 1, VAT due on sales</dt><dd>£4,812.40</dd>
+            <dt>Box 4, VAT reclaimed</dt><dd>£1,236.75</dd>
+            <dt>Box 5, net to pay</dt><dd>£3,575.65</dd>
+          </dl>
+        </div>
+        <p class="note">Illustration with made-up figures. Real answers come straight from your FreeAgent reports.</p>
+      </div>
+    </div>
+  </div>
+
+  <section id="run">
+    <div class="wrap">
+      <h2>Two ways to run it</h2>
+      <p class="sub">Both use the same 18 read-only tools and the same company lock. Pick the one that matches where you talk to Claude.</p>
+      <div class="grid g2">
+        <div class="card">
+          <span class="tag">stdio · local</span>
+          <h3>On your own computer</h3>
+          <p>For Claude Code and Claude Desktop. Nothing to deploy and no database. Your FreeAgent sign-in is saved in an encrypted file that only your user account can read.</p>
+          <ul class="check">
+            <li><strong>Ready in minutes</strong> with one <code>npx</code> command</li>
+            <li><strong>Encrypted token file</strong>, mode <code>600</code></li>
+            <li><strong>No inbound network access</strong> needed</li>
+          </ul>
+        </div>
+        <div class="card">
+          <span class="tag">Remote · Vercel</span>
+          <h3>As a claude.ai connector</h3>
+          <p>For Claude on the web and on your phone. The server is its own OAuth 2.1 authorisation server, and stores FreeAgent tokens encrypted in Postgres: Neon, Supabase, or any other.</p>
+          <ul class="check">
+            <li><strong>One-click deploy</strong> from the Vercel example</li>
+            <li><strong>Consent page</strong> before any sign-in</li>
+            <li><strong>Revoke one session or all of them</strong> at any time</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="tools">
+    <div class="wrap">
+      <h2>What Claude can read</h2>
+      <p class="sub">Every tool returns a one-line summary first, then compact rows, so answers stay short and cheap. Money totals are exact and kept per currency. None of the tools can change your books.</p>
+      <div class="grid g4 tools-grid">
+        <div class="card">
+          <h3>Banking</h3>
+          <ul class="tools">
+            <li><code>list_bank_accounts</code><span>Accounts and balances</span></li>
+            <li><code>list_bank_transactions</code><span>By date, or unexplained only</span></li>
+            <li><code>get_bank_transaction</code><span>One transaction and its explanations</span></li>
+            <li><code>list_bank_transaction_explanations</code><span>How money was categorised</span></li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>Sales and purchases</h3>
+          <ul class="tools">
+            <li><code>list_invoices</code> · <code>get_invoice</code><span>By status, contact, and date</span></li>
+            <li><code>list_bills</code> · <code>get_bill</code><span>By status, supplier, and date</span></li>
+            <li><code>list_expenses</code><span>Totals per currency</span></li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>Contacts and setup</h3>
+          <ul class="tools">
+            <li><code>get_company</code><span>Name, type, currency, VAT status</span></li>
+            <li><code>list_contacts</code> · <code>get_contact</code><span>Clients and suppliers</span></li>
+            <li><code>list_categories</code><span>Your chart of accounts</span></li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>Reports and VAT</h3>
+          <ul class="tools">
+            <li><code>get_profit_and_loss</code><span>For dates or an accounting year</span></li>
+            <li><code>get_balance_sheet</code><span>Stated in plain words</span></li>
+            <li><code>get_trial_balance</code><span>Hides zero rows by default</span></li>
+            <li><code>list_vat_returns</code> · <code>get_vat_return</code><span>Status, deadlines, and all nine boxes</span></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="security">
+    <div class="wrap">
+      <h2>Built for real books</h2>
+      <p class="sub">Your accounts are sensitive, so the server assumes tokens will leak and limits what a leak can do. Every control below links to its code and to the test that proves it in <a href="https://github.com/sielay/freeagent-mcp/blob/main/SECURITY.md">SECURITY.md</a>.</p>
+      <div class="grid g3">
+        <div class="card">
+          <h3>FreeAgent tokens never leave the server</h3>
+          <p>Claude gets random tokens of its own. FreeAgent's tokens are encrypted with AES-256-GCM and bound to their record, so a copied database row is useless elsewhere.</p>
+        </div>
+        <div class="card">
+          <h3>Locked to one company</h3>
+          <p>After every sign-in, the server checks the FreeAgent company ID. Tokens for any other company are discarded before they are stored.</p>
+        </div>
+        <div class="card">
+          <h3>Short-lived, revocable access</h3>
+          <p>Access lasts one hour. Refresh tokens rotate on every use. If an old one is reused, the whole session ends. Revocation deletes the stored FreeAgent tokens.</p>
+        </div>
+        <div class="card">
+          <h3>A strict sign-in</h3>
+          <p>PKCE with S256 only, single-use 60-second codes, exact redirect matching, an allowlist of client callbacks, and a consent page protected against cross-site requests.</p>
+        </div>
+        <div class="card">
+          <h3>Fails closed</h3>
+          <p>Bad configuration stops the server at start-up. It uses the FreeAgent sandbox unless you choose production, and it needs TLS for any remote database.</p>
+        </div>
+        <div class="card">
+          <h3>Quiet logs</h3>
+          <p>Logs and audit rows record which tool ran and whether it worked. Never the arguments, the results, or a token.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="start">
+    <div class="wrap">
+      <h2>Quick start</h2>
+      <p class="sub">You need Node.js 22 or later and a FreeAgent developer app from <a href="https://dev.freeagent.com">dev.freeagent.com</a>. Start with sandbox credentials.</p>
+
+      <div class="tabs" role="tablist" aria-label="Ways to run">
+        <button role="tab" id="tab-local" aria-controls="panel-local" aria-selected="true">On your computer</button>
+        <button role="tab" id="tab-remote" aria-controls="panel-remote" aria-selected="false" tabindex="-1">claude.ai connector</button>
+      </div>
+
+      <div role="tabpanel" id="panel-local" aria-labelledby="tab-local">
+        <div class="steps">
+          <div class="step"><div>
+            <h3>Find your company ID</h3>
+            <p>Add <code>http://127.0.0.1:53682/callback</code> as a redirect URI in your FreeAgent app, then sign in once. This prints the ID and stores nothing.</p>
+            <div class="code"><pre><code>FREEAGENT_CLIENT_ID=… FREEAGENT_CLIENT_SECRET=… \
+  npx -y @sielay/freeagent-mcp login --discover</code></pre></div>
+          </div></div>
+          <div class="step"><div>
+            <h3>Sign in and save the tokens</h3>
+            <p>Generate a key with <code>openssl rand -base64 32</code> and keep it in your password manager.</p>
+            <div class="code"><pre><code>FREEAGENT_CLIENT_ID=… FREEAGENT_CLIENT_SECRET=… \
+ALLOWED_FREEAGENT_COMPANY_ID=… TOKEN_ENCRYPTION_KEYS='v1:…' \
+  npx -y @sielay/freeagent-mcp login</code></pre></div>
+          </div></div>
+          <div class="step"><div>
+            <h3>Add it to Claude Code</h3>
+            <div class="code"><pre><code>claude mcp add freeagent \
+  -e FREEAGENT_CLIENT_ID=… -e FREEAGENT_CLIENT_SECRET=… \
+  -e ALLOWED_FREEAGENT_COMPANY_ID=… -e TOKEN_ENCRYPTION_KEYS='v1:…' \
+  -- npx -y @sielay/freeagent-mcp</code></pre></div>
+          </div></div>
+        </div>
+      </div>
+
+      <div role="tabpanel" id="panel-remote" aria-labelledby="tab-remote" hidden>
+        <div class="steps">
+          <div class="step"><div>
+            <h3>Deploy the Vercel example</h3>
+            <p>One function in London, backed by Postgres. One deployment serves one company. The <a href="https://github.com/sielay/freeagent-mcp/tree/main/examples/vercel">example's README</a> covers the database, secrets, and firewall rules.</p>
+            <p><a class="btn" href="https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fsielay%2Ffreeagent-mcp%2Ftree%2Fmain%2Fexamples%2Fvercel&amp;env=PUBLIC_BASE_URL,FREEAGENT_CLIENT_ID,FREEAGENT_CLIENT_SECRET,ALLOWED_FREEAGENT_COMPANY_ID,TOKEN_ENCRYPTION_KEYS,DATABASE_URL,CRON_SECRET&amp;project-name=freeagent-mcp">Deploy to Vercel</a></p>
+          </div></div>
+          <div class="step"><div>
+            <h3>Create the tables</h3>
+            <div class="code"><pre><code>DATABASE_URL='postgres://…?sslmode=require' npx @sielay/freeagent-mcp migrate</code></pre></div>
+          </div></div>
+          <div class="step"><div>
+            <h3>Connect Claude</h3>
+            <p>In claude.ai, open <strong>Settings → Connectors → Add custom connector</strong> and enter your server's address. Approve on the consent page, then sign in to FreeAgent.</p>
+            <div class="code"><pre><code>https://&lt;your-domain&gt;/mcp</code></pre></div>
+          </div></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="compare">
+    <div class="wrap">
+      <h2>How it compares</h2>
+      <p class="sub"><a href="https://github.com/WavingCatApps/freeagent-mcp-vercel">WavingCatApps/freeagent-mcp-vercel</a> covers far more of FreeAgent, including write access, and needs no database. This package trades breadth for containment. The <a href="https://github.com/sielay/freeagent-mcp/blob/main/docs/why-this-package.md">full comparison</a> cites both codebases line by line, and says when to use upstream instead.</p>
+      <div class="card table-card">
+        <table>
+          <thead><tr><th scope="col">Topic</th><th scope="col">Upstream</th><th scope="col">This package</th></tr></thead>
+          <tbody>
+            <tr><td>Tools</td><td>About 170, read and write</td><td>18, read-only</td></tr>
+            <tr><td>FreeAgent tokens</td><td>Inside the MCP tokens</td><td>Encrypted on the server</td></tr>
+            <tr><td>Revocation</td><td>Accepted, no effect</td><td>Ends the session and deletes tokens</td></tr>
+            <tr><td>Company lock</td><td>None</td><td>One company ID per install</td></tr>
+            <tr><td>Storage</td><td>None needed</td><td>Postgres for the remote server</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>MIT licence · <a href="https://github.com/sielay/freeagent-mcp">GitHub</a> · <a href="https://www.npmjs.com/package/@sielay/freeagent-mcp">npm</a> · <a href="https://github.com/sielay/freeagent-mcp/security/advisories/new">Report a vulnerability</a></span>
+    <span>An independent project, not affiliated with or endorsed by FreeAgent.</span>
+  </div>
+</footer>
+
+<script>
+  // Copy buttons on every code block.
+  for (const block of document.querySelectorAll(".code")) {
+    const button = document.createElement("button");
+    button.className = "copy";
+    button.type = "button";
+    button.textContent = "Copy";
+    button.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(block.querySelector("code").innerText);
+        button.textContent = "Copied";
+      } catch {
+        button.textContent = "Select and copy";
+      }
+      setTimeout(() => { button.textContent = "Copy"; }, 1600);
+    });
+    block.appendChild(button);
+  }
+
+  // Accessible tabs: click, or arrow keys between tabs.
+  const tabs = [...document.querySelectorAll('[role="tab"]')];
+  function select(tab) {
+    for (const t of tabs) {
+      const on = t === tab;
+      t.setAttribute("aria-selected", String(on));
+      t.tabIndex = on ? 0 : -1;
+      document.getElementById(t.getAttribute("aria-controls")).hidden = !on;
+    }
+    tab.focus();
+  }
+  tabs.forEach((tab, i) => {
+    tab.addEventListener("click", () => select(tab));
+    tab.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowRight") select(tabs[(i + 1) % tabs.length]);
+      if (e.key === "ArrowLeft") select(tabs[(i - 1 + tabs.length) % tabs.length]);
+    });
+  });
+</script>
+</body>
+</html>

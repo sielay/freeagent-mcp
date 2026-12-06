@@ -15,6 +15,8 @@
 - **Sandbox first.** The server uses the FreeAgent sandbox unless you set
   `FREEAGENT_ENV=production`.
 
+Overview and quick start: [sielay.github.io/freeagent-mcp](https://sielay.github.io/freeagent-mcp/).
+
 For the security design, see [SECURITY.md](SECURITY.md). For how this
 package differs from
 [WavingCatApps/freeagent-mcp-vercel](https://github.com/WavingCatApps/freeagent-mcp-vercel),
