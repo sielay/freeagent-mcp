@@ -58,12 +58,12 @@ The benefit is that upstream needs no database.
   [Test](../test/http.flow.test.ts#L62),
   [test](../test/crypto.keyring.test.ts#L30)
 - Revocation deletes the connection and its FreeAgent tokens.
-  [Test](../test/http.security.test.ts#L227)
+  [Test](../test/http.security.test.ts#L228)
 - Every refresh rotates the refresh token. Reusing an old one ends the
-  connection. [Test](../test/http.security.test.ts#L189)
+  connection. [Test](../test/http.security.test.ts#L190)
 - Access tokens are checked for type and audience.
-  [Test](../test/http.security.test.ts#L153),
-  [test](../test/http.security.test.ts#L167)
+  [Test](../test/http.security.test.ts#L154),
+  [test](../test/http.security.test.ts#L168)
 
 The cost is a database, migrations, and an encryption key to manage.
 
@@ -71,11 +71,11 @@ The cost is a database, migrations, and an encryption key to manage.
 
 | Topic | Upstream | This package |
 |---|---|---|
-| Authorisation code | 10-minute signed JWT with no record of use ([`:39`, `:286-298`][`oauth-jwt.ts`]). A replay still fails at FreeAgent, which accepts each of its own codes once. | 60-second code in the database, single use. A second use revokes the tokens from the first. [Test](../test/http.security.test.ts#L122) |
-| Unknown client after a cold start | Recreated as a placeholder with no redirect URIs ([`:150-170`][`oauth-jwt.ts`]) | Clients live in the database. Registration accepts only allowlisted redirect URIs. [Test](../test/http.security.test.ts#L49) |
+| Authorisation code | 10-minute signed JWT with no record of use ([`:39`, `:286-298`][`oauth-jwt.ts`]). A replay still fails at FreeAgent, which accepts each of its own codes once. | 60-second code in the database, single use. A second use revokes the tokens from the first. [Test](../test/http.security.test.ts#L123) |
+| Unknown client after a cold start | Recreated as a placeholder with no redirect URIs ([`:150-170`][`oauth-jwt.ts`]) | Clients live in the database. Registration accepts only allowlisted redirect URIs. [Test](../test/http.security.test.ts#L50) |
 | FreeAgent callback URL | Taken from the request's `Host` header when present ([`:203-206`][`oauth-jwt.ts`]) | Fixed by `PUBLIC_BASE_URL` |
-| Company check | None found: no allowlist setting in `src/` or `api/` | Tokens for any other company are discarded. [Test](../test/http.security.test.ts#L253) |
-| Consent page | None found | Consent page with CSRF protection. [Test](../test/http.security.test.ts#L266) |
+| Company check | None found: no allowlist setting in `src/` or `api/` | Tokens for any other company are discarded. [Test](../test/http.security.test.ts#L254) |
+| Consent page | None found | Consent page with CSRF protection. [Test](../test/http.security.test.ts#L267) |
 
 ## Tools
 

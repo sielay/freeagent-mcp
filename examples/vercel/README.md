@@ -85,3 +85,28 @@ npx vercel dev
 ```
 
 `PUBLIC_BASE_URL` accepts `http://` only for `localhost`.
+
+## Use Supabase or another Postgres
+
+Any Postgres works. For a host other than Neon, add the `pg` package:
+
+```sh
+npm install pg
+```
+
+For Supabase:
+
+1. In the SQL editor, create a login role that owns its own schema:
+
+   ```sql
+   CREATE ROLE freeagent_mcp LOGIN PASSWORD '<random>' NOINHERIT;
+   GRANT freeagent_mcp TO postgres;
+   CREATE SCHEMA freeagent_mcp AUTHORIZATION freeagent_mcp;
+   ALTER ROLE freeagent_mcp SET search_path = freeagent_mcp;
+   ```
+
+2. Set `DATABASE_URL` to the transaction pooler (port `6543`) as user
+   `freeagent_mcp.<project-ref>`, with `sslmode=verify-full`.
+3. Set `DATABASE_CA_CERT` to Supabase's root certificate, from **Project
+   Settings → Database → SSL configuration**.
+4. Run `migrate` against the session pooler (port `5432`).
